@@ -51,18 +51,31 @@ The app implements:
 
 - **Hosting**: GitHub Pages, repo `CamtheChamp/stronglifts-5x5-tracker`,
   served from `master`. Push to `master` deploys.
-- **Cloud sync backend**: Supabase project (URL + anon key are hardcoded as
-  `SUPABASE_URL` / `SUPABASE_ANON_KEY` constants near the top of app.js - this
-  is intentional, the anon key is meant to be public and access is controlled
-  by Postgres row-level security, see `supabase/schema.sql`).
-- **Database**: single table `user_state` (`user_id` PK -> `auth.users`,
-  `state` jsonb, `updated_at` timestamptz), RLS policies restrict each user to
-  their own row.
-- **Auth**: Google OAuth via Supabase Auth. Supabase project's "Site URL" /
-  "Redirect URLs" must include the GitHub Pages origin (and a wildcard for the
-  installed Android PWA, e.g.
-  `https://camthechamp.github.io/stronglifts-5x5-tracker/*`) or sign-in will
-  bounce to `localhost:3000`.
+- **Cloud sync backend**: the **Jupiter** Supabase project
+  (`mkqmxpxasaajwizyejie`), in its own `fitness` schema. Moved there in
+  Dec 2026 from the Pinch A Penny project (`qonhadvvgfegdituotbw`), which is
+  now Pinch A Penny-only; the old `public.user_state` row there is kept as a
+  backup until it is deliberately dropped. URL + publishable key are hardcoded
+  as `SUPABASE_URL` / `SUPABASE_ANON_KEY` near the top of app.js - this is
+  intentional, the key is meant to be public and access is controlled by
+  Postgres row-level security, see `supabase/schema.sql`. The client is created
+  with `{ db: { schema: 'fitness' } }`.
+- **Kept separate from Jupiter on purpose**: the tracker shares only the
+  project and its Google sign-in. It must never read or write Jupiter's tables,
+  and Jupiter must not read `fitness.*`. Its only reference outside its schema
+  is `auth.users`.
+- **Database**: single table `fitness.user_state` (`user_id` PK ->
+  `auth.users`, `state` jsonb, `updated_at` timestamptz), RLS policies restrict
+  each user to their own row. `fitness` must be listed under Project Settings >
+  Data API > Exposed schemas, or every sync call fails (silently, by design).
+- **Schema changes are NOT Supabase migrations.** Jupiter's repo owns the
+  project's migration history; an unknown remote migration breaks its
+  `supabase db push`. Change `supabase/schema.sql` and run it in the SQL
+  editor (or via `execute_sql`), never `apply_migration`.
+- **Auth**: Google OAuth via Supabase Auth, shared with Jupiter. The project's
+  "Redirect URLs" must include
+  `https://camthechamp.github.io/stronglifts-5x5-tracker/**` or sign-in will
+  bounce to Jupiter's Site URL.
 - **PWA install**: Android via Chrome "Install app". `manifest.json` +
   `sw.js` + icons in `icons/` make it installable.
 - **Git on this machine**: `git` is not in PATH - invoke via
@@ -186,8 +199,12 @@ destructive/alert actions (e.g. delete buttons, errors).
 - **Keep the gladiator dark/gold/stone aesthetic** (section 4) for any new
   UI - reuse the existing CSS variables, don't introduce new color
   palettes or fonts.
-- **Don't touch `SUPABASE_URL` / `SUPABASE_ANON_KEY`** unless the user
-  explicitly provides new ones - these are tied to their Supabase project.
+- **Don't touch `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SCHEMA`**
+  unless the user explicitly asks to move projects - these are tied to their
+  Supabase project.
+- **Never seed the cloud with an empty state.** `syncStateWithCloud()` skips
+  the push when there is no cloud row and `hasWorkoutData(state)` is false;
+  keep that guard, or a fresh device signing in first can wipe the history.
 - **IndexedDB (`sl5x5_db`) schema** (`DB_NAME`/`DB_VERSION`/`STORE_NAME`/
   `STATE_KEY` constants) - if you ever need to change the stored shape of
   `state`, do it via additive fields with defaults in `loadState()` (see how

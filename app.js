@@ -3,19 +3,21 @@ const LAST_SCREEN_KEY = 'sl5x5_last_screen';
 
 // Bump this alongside CACHE_NAME in sw.js so the dashboard shows which build is
 // currently loaded - handy for confirming an update actually took effect.
-const APP_VERSION = 'v24';
+const APP_VERSION = 'v25';
 
 // --- Cloud sync (Supabase) ---
-// To enable cloud sync, create a Supabase project, run supabase/schema.sql in its
-// SQL editor, enable the Google auth provider, and fill in these two values with
-// your project's URL and anon public key (Project Settings > API). Both values are
-// meant to be public/client-side; access is controlled by the row-level security
-// policies in supabase/schema.sql.
-const SUPABASE_URL = 'https://qonhadvvgfegdituotbw.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFvbmhhZHZ2Z2ZlZ2RpdHVvdGJ3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNjQxNzIsImV4cCI6MjA5Njk0MDE3Mn0.V49zKuX7wOZ8Ge6vomDTh6z-S-fNMO3fazu9A2CGflg';
+// Cloud sync lives in its own `fitness` schema inside the Jupiter Supabase
+// project (moved there from the Pinch A Penny project in Dec 2026). The tracker
+// shares only the project and its Google sign-in with Jupiter - it reads and
+// writes nothing but fitness.user_state. See supabase/schema.sql for the
+// one-time setup. Both values below are meant to be public/client-side; access
+// is controlled by the row-level security policies in supabase/schema.sql.
+const SUPABASE_URL = 'https://mkqmxpxasaajwizyejie.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_p3UD7SEgd-xFRB71pbPvGg_SoplOgEg';
+const SUPABASE_SCHEMA = 'fitness';
 
 const sb = (SUPABASE_URL && SUPABASE_ANON_KEY && typeof window.supabase !== 'undefined')
-  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { db: { schema: SUPABASE_SCHEMA } })
   : null;
 
 let currentUser = null;
@@ -265,12 +267,23 @@ async function syncStateWithCloud() {
       await persistToIndexedDb(state);
       refreshAllScreens();
       updateAccountUI();
+    } else if (!data && !hasWorkoutData(state)) {
+      // No cloud copy yet and nothing on this device worth saving. Don't seed
+      // the cloud with an empty state: pushStateToCloud() would stamp it with
+      // the current time, which would then beat (and wipe) the real history
+      // when the device that has it signs in.
     } else {
       await pushStateToCloud();
     }
   } catch (e) {
     // Offline or request failed - sync will retry on the next sign-in, save, or reconnect.
   }
+}
+
+// True when the state holds anything worth syncing: finished setup, logged
+// workouts, or an in-progress session.
+function hasWorkoutData(s) {
+  return !!(s && (s.setupComplete || (s.history && s.history.length) || s.session));
 }
 
 // Re-renders whichever screen is currently visible, used after pulling a newer
