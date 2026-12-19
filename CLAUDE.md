@@ -54,8 +54,8 @@ The app implements:
 - **Cloud sync backend**: the **Jupiter** Supabase project
   (`mkqmxpxasaajwizyejie`), in its own `fitness` schema. Moved there in
   Dec 2026 from the Pinch A Penny project (`qonhadvvgfegdituotbw`), which is
-  now Pinch A Penny-only; the old `public.user_state` row there is kept as a
-  backup until it is deliberately dropped. URL + publishable key are hardcoded
+  now Pinch A Penny-only; the old `public.user_state` table there was
+  dropped on 2026-12-19 after the copy was verified identical. URL + publishable key are hardcoded
   as `SUPABASE_URL` / `SUPABASE_ANON_KEY` near the top of app.js - this is
   intentional, the key is meant to be public and access is controlled by
   Postgres row-level security, see `supabase/schema.sql`. The client is created
